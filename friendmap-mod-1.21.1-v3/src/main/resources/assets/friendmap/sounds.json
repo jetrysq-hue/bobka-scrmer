@@ -1,0 +1,10 @@
+{
+  "myasko": {
+    "sounds": [
+      {
+        "name": "friendmap:myasko",
+        "stream": true
+      }
+    ]
+  }
+}
