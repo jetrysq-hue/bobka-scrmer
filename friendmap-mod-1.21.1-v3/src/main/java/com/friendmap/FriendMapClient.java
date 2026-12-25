@@ -13,6 +13,8 @@ import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
@@ -32,12 +34,13 @@ public class FriendMapClient implements ClientModInitializer {
 
     // Таймери (20 тіків = 1 секунда)
     private static int playTicks = 0;
-    private static final int SKY_FADE_START = 2400;    // 2:00 — небо проявляється і на карті з'являється "вова гурік"
-    private static final int SKY_FADE_DURATION = 1200; // 1:00 — до 3:00 він доходить впритул до гравця
+    private static final int SKY_FADE_START = 2400;    // 2:00 — фейковий вхід, небо проявляється, вова гурік іде до тебе
+    private static final int SKY_FADE_DURATION = 1200; // 1:00 — до 3:00 він доходить впритул
 
     private static float skyAlpha = 0.0f;
-    private static float vovaProgress = 0.0f;          // 0.0 = край карти, 1.0 = впритул до гравця
-    private static int forceLookUpTicks = 0;           // Примусовий погляд у небо + напис + твій звук
+    private static float vovaProgress = 0.0f;
+    private static int forceLookUpTicks = 0;
+    private static int hitFlashTicks = 0;              // Червоний спалах від фейкового удару в спину
     private static boolean didVovaArrive = false;
     private static int screamerTicksLeft = 0;
     private static int nextScreamerCooldown = -1;
@@ -60,6 +63,7 @@ public class FriendMapClient implements ClientModInitializer {
 
             playTicks++;
 
+            // Випадкове шипіння кріпера
             if (nextCreeperHissCooldown > 0) {
                 nextCreeperHissCooldown--;
                 if (nextCreeperHissCooldown == 0) {
@@ -68,17 +72,48 @@ public class FriendMapClient implements ClientModInitializer {
                 }
             }
 
+            // Фейковий вхід у гру на 2:00
+            if (playTicks == SKY_FADE_START) {
+                sendFakeChat(client, Text.literal("вова гурік joined the game").formatted(Formatting.YELLOW));
+            }
+
+            // Повідомлення в чат, поки він наближається
+            if (playTicks == SKY_FADE_START + 400) { // 2:20
+                sendFakeChat(client, Text.literal("<вова гурік> я тебе бачу"));
+            } else if (playTicks == SKY_FADE_START + 800) { // 2:40
+                sendFakeChat(client, Text.literal("<вова гурік> я вже близько"));
+            } else if (playTicks == SKY_FADE_START + 1100) { // 2:55
+                sendFakeChat(client, Text.literal("<вова гурік> не обертайся").formatted(Formatting.RED));
+            }
+
+            // Плавна поява неба та рух червоної точки
             if (playTicks >= SKY_FADE_START) {
                 float progress = (float) (playTicks - SKY_FADE_START) / (float) SKY_FADE_DURATION;
                 skyAlpha = MathHelper.clamp(progress, 0.0f, 1.0f);
                 vovaProgress = skyAlpha;
             }
 
+            // 3:00 — вова гурік дійшов впритул: удар у спину + спам + твій звук + погляд у небо
             if (vovaProgress >= 1.0f && !didVovaArrive) {
                 didVovaArrive = true;
-                forceLookUpTicks = 95;
+                hitFlashTicks = 16;    // ~0.8 сек червоного екрана
+                forceLookUpTicks = 95; // ~4.8 сек погляду в небо
+
+                // Звук удару в спину + твій звук
+                client.player.playSound(SoundEvents.ENTITY_PLAYER_HURT, 2.5f, 0.85f);
                 client.player.playSound(MYASKO_SOUND, 3.0f, 1.0f);
+
+                // Спам у чат
+                for (int i = 0; i < 6; i++) {
+                    sendFakeChat(client, Text.literal("§4§k123 §c§lМЯСКО МЯКЕНЬКЕ §4§k123"));
+                }
+
+                // Перший скрімер через 15–45 секунд
                 nextScreamerCooldown = 300 + RANDOM.nextInt(600);
+            }
+
+            if (hitFlashTicks > 0) {
+                hitFlashTicks--;
             }
 
             if (forceLookUpTicks > 0) {
@@ -92,12 +127,16 @@ public class FriendMapClient implements ClientModInitializer {
                 nextScreamerCooldown--;
                 if (nextScreamerCooldown == 0) {
                     screamerTicksLeft = 30;
+                    hitFlashTicks = 12;
                     nextScreamerCooldown = 1200 + RANDOM.nextInt(1800);
 
+                    // Удар + різкий розворот камери на 180 градусів
                     client.player.setYaw(client.player.getYaw() + 180.0f);
-
+                    client.player.playSound(SoundEvents.ENTITY_PLAYER_HURT, 2.5f, 0.85f);
                     client.player.playSound(SoundEvents.ENTITY_ENDERMAN_SCREAM, 3.0f, 0.45f);
                     client.player.playSound(SoundEvents.ENTITY_GHAST_SCREAM, 2.5f, 0.6f);
+
+                    sendFakeChat(client, Text.literal("<вова гурік> Я ЗА СПИНОЮ").formatted(Formatting.DARK_RED, Formatting.BOLD));
                 }
             }
         });
@@ -112,6 +151,13 @@ public class FriendMapClient implements ClientModInitializer {
 
             int width = client.getWindow().getScaledWidth();
             int height = client.getWindow().getScaledHeight();
+
+            // Червоний спалах від фейкового удару в спину
+            if (hitFlashTicks > 0) {
+                int alpha = Math.min(180, hitFlashTicks * 12);
+                int color = (alpha << 24) | 0xCC0000;
+                drawContext.fill(0, 0, width, height, color);
+            }
 
             if (screamerTicksLeft > 0) {
                 int shakeX = RANDOM.nextInt(24) - 12;
@@ -135,6 +181,12 @@ public class FriendMapClient implements ClientModInitializer {
                 drawContext.getMatrices().pop();
             }
         });
+    }
+
+    private void sendFakeChat(MinecraftClient client, Text message) {
+        if (client.inGameHud != null && client.inGameHud.getChatHud() != null) {
+            client.inGameHud.getChatHud().addMessage(message);
+        }
     }
 
     private void renderFriendMinimap(DrawContext ctx, MinecraftClient client) {
