@@ -30,6 +30,8 @@ public class FriendMapClient implements ClientModInitializer {
     private static final int SKY_FADE_DURATION = 1200; // 1:00 — до 3:00 небо стає 100% видимим
 
     private static float skyAlpha = 0.0f;
+    private static int forceLookUpTicks = 0;           // Примусовий погляд у небо
+    private static boolean didForceLookUp = false;
     private static int screamerTicksLeft = 0;
     private static int nextScreamerCooldown = -1;      // Перший скрімер після 3-ї хвилини
     private static int nextCreeperHissCooldown = 1400; // Перше шипіння кріпера через ~70 сек
@@ -43,7 +45,7 @@ public class FriendMapClient implements ClientModInitializer {
             }
         });
 
-        // 2. Логіка таймерів, шипіння кріпера, розвороту та скрімера
+        // 2. Логіка таймерів, шипіння кріпера, погляду в небо та скрімера
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null || client.isPaused()) {
                 return;
@@ -66,9 +68,19 @@ public class FriendMapClient implements ClientModInitializer {
                 skyAlpha = MathHelper.clamp(progress, 0.0f, 1.0f);
             }
 
-            // Після 3:00 запускаємо таймер скрімера
-            if (skyAlpha >= 1.0f && nextScreamerCooldown == -1) {
+            // На 3:00 небо 100% видиме -> задираємо камеру вгору на 2.5 секунди + напис
+            if (skyAlpha >= 1.0f && !didForceLookUp) {
+                didForceLookUp = true;
+                forceLookUpTicks = 50; // 2.5 секунди
+                client.player.playSound(SoundEvents.AMBIENT_CAVE.value(), 2.0f, 0.5f);
+                // Перший скрімер через 15–45 секунд після цього
                 nextScreamerCooldown = 300 + RANDOM.nextInt(600);
+            }
+
+            if (forceLookUpTicks > 0) {
+                forceLookUpTicks--;
+                // Жорстко тримаємо камеру вертикально в небо
+                client.player.setPitch(-90.0f);
             }
 
             if (screamerTicksLeft > 0) {
@@ -89,7 +101,7 @@ public class FriendMapClient implements ClientModInitializer {
             }
         });
 
-        // 3. Мінімапа + скрімер поверх екрана
+        // 3. Мінімапа + скрімер + напис "МЯСКО МЯКЕНЬКЕ"
         HudRenderCallback.EVENT.register((drawContext, tickCounter) -> {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.player == null || client.world == null || client.options.hudHidden) {
@@ -98,16 +110,30 @@ public class FriendMapClient implements ClientModInitializer {
 
             renderFriendMinimap(drawContext, client);
 
-            if (screamerTicksLeft > 0) {
-                int width = client.getWindow().getScaledWidth();
-                int height = client.getWindow().getScaledHeight();
+            int width = client.getWindow().getScaledWidth();
+            int height = client.getWindow().getScaledHeight();
 
+            if (screamerTicksLeft > 0) {
                 int shakeX = RANDOM.nextInt(24) - 12;
                 int shakeY = RANDOM.nextInt(24) - 12;
 
                 RenderSystem.enableBlend();
                 drawContext.drawTexture(SCREAMER_TEXTURE, shakeX, shakeY, 0, 0, width, height, width, height);
                 RenderSystem.disableBlend();
+            }
+
+            // Великий червоний напис під час погляду в небо або скрімера
+            if (forceLookUpTicks > 0 || screamerTicksLeft > 0) {
+                String text = "МЯСКО МЯКЕНЬКЕ";
+                int shakeX = RANDOM.nextInt(10) - 5;
+                int shakeY = RANDOM.nextInt(10) - 5;
+
+                drawContext.getMatrices().push();
+                drawContext.getMatrices().translate(width / 2.0f + shakeX, height / 2.0f + shakeY, 0);
+                drawContext.getMatrices().scale(3.0f, 3.0f, 1.0f);
+                int textW = client.textRenderer.getWidth(text);
+                drawContext.drawTextWithShadow(client.textRenderer, text, -textW / 2, -4, 0xFFFF1111);
+                drawContext.getMatrices().pop();
             }
         });
     }
