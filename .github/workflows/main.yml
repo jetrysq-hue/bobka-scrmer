@@ -23,12 +23,15 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build JAR
-        working-directory: friendmap-mod-1.21.1-v2
-        run: gradle build
+      - name: Find and Build JAR
+        run: |
+          MOD_DIR=$(dirname $(find . -name "build.gradle" | head -n 1))
+          echo "Found mod in: $MOD_DIR"
+          cd "$MOD_DIR"
+          gradle build
 
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
           name: friendmap-mod-jar
-          path: friendmap-mod-1.21.1-v2/build/libs/*.jar
+          path: "**/build/libs/*.jar"
