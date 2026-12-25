@@ -9,11 +9,9 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.*;
-import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
 import net.minecraft.world.World;
 import org.joml.Matrix4f;
 
@@ -40,8 +38,8 @@ public class FriendMapClient implements ClientModInitializer {
     public void onInitializeClient() {
         // 1. Поступова поява фотки на небі
         DimensionRenderingRegistry.registerSkyRenderer(World.OVERWORLD, context -> {
-            if (skyAlpha > 0.01f) {
-                renderPhotoSky(context.matrixStack(), skyAlpha);
+            if (skyAlpha > 0.01f && context.positionMatrix() != null) {
+                renderPhotoSky(context.positionMatrix(), skyAlpha);
             }
         });
 
@@ -58,7 +56,6 @@ public class FriendMapClient implements ClientModInitializer {
                 nextCreeperHissCooldown--;
                 if (nextCreeperHissCooldown == 0) {
                     client.player.playSound(SoundEvents.ENTITY_CREEPER_PRIMED, 1.0f, 0.5f);
-                    // Наступне шипіння через 35–80 секунд
                     nextCreeperHissCooldown = 700 + RANDOM.nextInt(900);
                 }
             }
@@ -69,9 +66,8 @@ public class FriendMapClient implements ClientModInitializer {
                 skyAlpha = MathHelper.clamp(progress, 0.0f, 1.0f);
             }
 
-            // Після 3:00 (коли небо повністю з'явилось) запускаємо таймер скрімера
+            // Після 3:00 запускаємо таймер скрімера
             if (skyAlpha >= 1.0f && nextScreamerCooldown == -1) {
-                // Скрімер вилетить через 15–45 секунд після 3-ї хвилини (на 3:15–3:45)
                 nextScreamerCooldown = 300 + RANDOM.nextInt(600);
             }
 
@@ -80,9 +76,7 @@ public class FriendMapClient implements ClientModInitializer {
             } else if (nextScreamerCooldown > 0) {
                 nextScreamerCooldown--;
                 if (nextScreamerCooldown == 0) {
-                    // Запускаємо скрімер на 1.5 секунди (30 тіків)
                     screamerTicksLeft = 30;
-                    // Наступний скрімер через 60–150 секунд
                     nextScreamerCooldown = 1200 + RANDOM.nextInt(1800);
 
                     // Різкий розворот камери на 180 градусів
@@ -161,7 +155,7 @@ public class FriendMapClient implements ClientModInitializer {
         ctx.drawTextWithShadow(client.textRenderer, coords, centerX - textW / 2, y0 + mapSize + 4, 0xFFE0E0E0);
     }
 
-    private void renderPhotoSky(MatrixStack matrices, float alpha) {
+    private void renderPhotoSky(Matrix4f baseMatrix, float alpha) {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.depthMask(false);
@@ -172,14 +166,13 @@ public class FriendMapClient implements ClientModInitializer {
         Tessellator tessellator = Tessellator.getInstance();
 
         for (int i = 0; i < 6; i++) {
-            matrices.push();
-            if (i == 1) matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(90.0F));
-            if (i == 2) matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-90.0F));
-            if (i == 3) matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(180.0F));
-            if (i == 4) matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(90.0F));
-            if (i == 5) matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-90.0F));
+            Matrix4f matrix = new Matrix4f(baseMatrix);
+            if (i == 1) matrix.rotateX((float) Math.toRadians(90.0));
+            if (i == 2) matrix.rotateX((float) Math.toRadians(-90.0));
+            if (i == 3) matrix.rotateX((float) Math.toRadians(180.0));
+            if (i == 4) matrix.rotateZ((float) Math.toRadians(90.0));
+            if (i == 5) matrix.rotateZ((float) Math.toRadians(-90.0));
 
-            Matrix4f matrix = matrices.peek().getPositionMatrix();
             BufferBuilder buffer = tessellator.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 
             buffer.vertex(matrix, -100.0F, -100.0F, -100.0F).texture(0.0F, 0.0F);
@@ -188,7 +181,6 @@ public class FriendMapClient implements ClientModInitializer {
             buffer.vertex(matrix, 100.0F, -100.0F, -100.0F).texture(1.0F, 0.0F);
 
             BufferRenderer.drawWithGlobalProgram(buffer.end());
-            matrices.pop();
         }
 
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
