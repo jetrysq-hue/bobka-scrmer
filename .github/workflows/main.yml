@@ -24,10 +24,11 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Build JAR
+        working-directory: friendmap-mod-1.21.1-v2
         run: gradle build
 
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
           name: friendmap-mod-jar
-          path: build/libs/*.jar
+          path: friendmap-mod-1.21.1-v2/build/libs/*.jar
