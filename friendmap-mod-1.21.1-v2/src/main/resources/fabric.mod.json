@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "friendmap",
+  "version": "${version}",
+  "name": "FriendMap",
+  "description": "Simple minimap that shows where your friends are.",
+  "authors": [
+    "FriendMap"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.friendmap.FriendMapClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
