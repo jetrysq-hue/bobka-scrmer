@@ -185,30 +185,67 @@ public class FriendMapClient implements ClientModInitializer {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionTexProgram);
         RenderSystem.setShaderTexture(0, SKY_TEXTURE);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
 
         Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buffer = tessellator.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 
-        for (int i = 0; i < 6; i++) {
-            Matrix4f matrix = new Matrix4f(baseMatrix);
-            if (i == 1) matrix.rotateX((float) Math.toRadians(90.0));
-            if (i == 2) matrix.rotateX((float) Math.toRadians(-90.0));
-            if (i == 3) matrix.rotateX((float) Math.toRadians(180.0));
-            if (i == 4) matrix.rotateZ((float) Math.toRadians(90.0));
-            if (i == 5) matrix.rotateZ((float) Math.toRadians(-90.0));
+        float radius = 100.0F;
+        int stacks = 16;
+        int slices = 32;
 
-            BufferBuilder buffer = tessellator.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
+        // Малюємо 2 півсфери: top (1.0f — верхнє небо) і bottom (-1.0f — нижня частина)
+        for (int half = 0; half < 2; half++) {
+            float ySign = (half == 0) ? 1.0F : -1.0F;
 
-            buffer.vertex(matrix, -100.0F, -100.0F, -100.0F).texture(0.0F, 0.0F);
-            buffer.vertex(matrix, -100.0F, -100.0F, 100.0F).texture(0.0F, 1.0F);
-            buffer.vertex(matrix, 100.0F, -100.0F, 100.0F).texture(1.0F, 1.0F);
-            buffer.vertex(matrix, 100.0F, -100.0F, -100.0F).texture(1.0F, 0.0F);
+            for (int i = 0; i < stacks; i++) {
+                float lat0 = (float) (Math.PI / 2.0 * i / stacks);
+                float lat1 = (float) (Math.PI / 2.0 * (i + 1) / stacks);
 
-            BufferRenderer.drawWithGlobalProgram(buffer.end());
+                float y0 = (float) Math.sin(lat0) * radius * ySign;
+                float r0 = (float) Math.cos(lat0) * radius;
+
+                float y1 = (float) Math.sin(lat1) * radius * ySign;
+                float r1 = (float) Math.cos(lat1) * radius;
+
+                for (int j = 0; j < slices; j++) {
+                    float lon0 = (float) (2.0 * Math.PI * j / slices);
+                    float lon1 = (float) (2.0 * Math.PI * (j + 1) / slices);
+
+                    float x00 = (float) Math.cos(lon0) * r0;
+                    float z00 = (float) Math.sin(lon0) * r0;
+                    float x01 = (float) Math.cos(lon1) * r0;
+                    float z01 = (float) Math.sin(lon1) * r0;
+
+                    float x11 = (float) Math.cos(lon1) * r1;
+                    float z11 = (float) Math.sin(lon1) * r1;
+                    float x10 = (float) Math.cos(lon0) * r1;
+                    float z10 = (float) Math.sin(lon0) * r1;
+
+                    // Розтягуємо фото на всю півсферу без спотворень у центрі
+                    float u00 = (x00 / radius + 1.0F) * 0.5F;
+                    float v00 = (z00 / radius + 1.0F) * 0.5F;
+                    float u01 = (x01 / radius + 1.0F) * 0.5F;
+                    float v01 = (z01 / radius + 1.0F) * 0.5F;
+                    float u11 = (x11 / radius + 1.0F) * 0.5F;
+                    float v11 = (z11 / radius + 1.0F) * 0.5F;
+                    float u10 = (x10 / radius + 1.0F) * 0.5F;
+                    float v10 = (z10 / radius + 1.0F) * 0.5F;
+
+                    buffer.vertex(baseMatrix, x00, y0, z00).texture(u00, v00);
+                    buffer.vertex(baseMatrix, x01, y0, z01).texture(u01, v01);
+                    buffer.vertex(baseMatrix, x11, y1, z11).texture(u11, v11);
+                    buffer.vertex(baseMatrix, x10, y1, z10).texture(u10, v10);
+                }
+            }
         }
 
+        BufferRenderer.drawWithGlobalProgram(buffer.end());
+
+        RenderSystem.enableCull();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
